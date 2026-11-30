@@ -1,11 +1,13 @@
 package com.skillsphere.controller;
 
 import com.skillsphere.dto.AddTeamMemberRequest;
+import com.skillsphere.dto.AssignDepartmentHeadRequest;
 import com.skillsphere.dto.CreateDepartmentRequest;
 import com.skillsphere.dto.CreateTeamRequest;
 import com.skillsphere.dto.DepartmentDto;
 import com.skillsphere.dto.TeamDto;
 import com.skillsphere.dto.TeamMemberDto;
+import com.skillsphere.dto.UpdateDepartmentRequest;
 import com.skillsphere.exception.ApiException;
 import com.skillsphere.service.OrganizationService;
 import jakarta.validation.Valid;
@@ -42,6 +44,24 @@ public class OrganizationController {
     @PreAuthorize("hasRole('ADMIN')")
     public DepartmentDto createDepartment(@Valid @RequestBody CreateDepartmentRequest req) {
         return organizationService.createDepartment(req.name(), req.code(), req.description(), req.headUserId());
+    }
+
+    @PutMapping("/departments/{id}/head")
+    @PreAuthorize("hasRole('ADMIN')")
+    public DepartmentDto assignDepartmentHead(
+            @PathVariable Long id,
+            @RequestBody AssignDepartmentHeadRequest req
+    ) {
+        return organizationService.assignDepartmentHead(id, req.headUserId());
+    }
+
+    @PutMapping("/departments/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public DepartmentDto updateDepartment(
+            @PathVariable Long id,
+            @Valid @RequestBody UpdateDepartmentRequest req
+    ) {
+        return organizationService.updateDepartment(id, req.name(), req.code(), req.description(), req.headUserId());
     }
 
     @GetMapping("/departments/{deptId}/teams")

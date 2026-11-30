@@ -3,7 +3,7 @@ import Icon from "../../components/Icons.jsx";
 import Alert from "../../components/Alert.jsx";
 import { getWorkforceCapability } from "../../services/departmentHeadService.js";
 
-export default function WorkforceCapabilityView({ onNavigateTab }) {
+export default function WorkforceCapabilityView({ onNavigateTab, departmentId }) {
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -12,7 +12,7 @@ export default function WorkforceCapabilityView({ onNavigateTab }) {
     try {
       setLoading(true);
       setError("");
-      const res = await getWorkforceCapability();
+      const res = await getWorkforceCapability(departmentId ? { departmentId } : {});
       setProfile(res);
     } catch (err) {
       setError(err?.response?.data?.message || err?.message || "Failed to load Workforce Capability profile.");
@@ -23,7 +23,7 @@ export default function WorkforceCapabilityView({ onNavigateTab }) {
 
   useEffect(() => {
     loadCapability();
-  }, []);
+  }, [departmentId]);
 
   if (loading) {
     return (

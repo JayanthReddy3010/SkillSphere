@@ -4,7 +4,7 @@ import Alert from "../../components/Alert.jsx";
 import KpiCard from "../../components/KpiCard.jsx";
 import { getDepartmentHeadOverview } from "../../services/departmentHeadService.js";
 
-export default function DepartmentHeadDashboardOverviewView({ onNavigateTab }) {
+export default function DepartmentHeadDashboardOverviewView({ onNavigateTab, departmentId, onUnassignedError }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");

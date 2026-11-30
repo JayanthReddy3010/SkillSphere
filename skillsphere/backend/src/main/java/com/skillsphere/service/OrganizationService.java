@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 @Service
 public class OrganizationService {
@@ -62,7 +63,134 @@ public class OrganizationService {
         }
         User headUser = headUserId != null ? userRepository.findById(headUserId).orElse(null) : null;
         Department d = new Department(name.trim(), code.trim().toUpperCase(), description, headUser);
-        return toDeptDto(departmentRepository.save(d));
+        Department saved = departmentRepository.save(d);
+        if (headUser != null) {
+            syncProfileDepartment(headUser, saved.getName());
+        }
+        return toDeptDto(saved);
+    }
+
+    @Transactional
+    public DepartmentDto assignDepartmentHead(Long deptId, Long headUserId) {
+        if (deptId == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Department ID is required.");
+        }
+        Department dept = departmentRepository.findById(deptId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Department not found with ID: " + deptId));
+
+        User previousHead = dept.getHeadUser();
+
+        final String deptName = dept.getName();
+        final String deptCode = dept.getCode();
+
+        if (headUserId == null) {
+            // Unassign current head if present
+            if (previousHead != null) {
+                dept.setHeadUser(null);
+                dept = departmentRepository.save(dept);
+
+                profileRepository.findByUserId(previousHead.getId()).ifPresent(p -> {
+                    if (deptName.equalsIgnoreCase(p.getDepartment()) || deptCode.equalsIgnoreCase(p.getDepartment())) {
+                        p.setDepartment(null);
+                        profileRepository.save(p);
+                    }
+                });
+            }
+            return toDeptDto(dept);
+        }
+
+        // Validate user exists
+        User newHead = userRepository.findById(headUserId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found with ID: " + headUserId));
+
+        // Validate user has the DEPARTMENT_HEAD role
+        if (newHead.getRole() != Role.DEPARTMENT_HEAD) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "User " + newHead.getFullName() + " does not have the Department Head role. Only users with the DEPARTMENT_HEAD role can be assigned as Department Head.");
+        }
+
+        // Validate user is active
+        if (newHead.getAccountStatus() != AccountStatus.ACTIVE) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "Cannot assign an inactive or suspended user as Department Head.");
+        }
+
+        // If user is already the head of this exact department, ensure profile is synced and return
+        if (previousHead != null && previousHead.getId().equals(newHead.getId())) {
+            syncProfileDepartment(newHead, dept.getName());
+            return toDeptDto(dept);
+        }
+
+        // One-department-per-head constraint: Check if this user is already head of another department
+        Optional<Department> existingDeptOfUser = departmentRepository.findByHeadUserId(newHead.getId());
+        if (existingDeptOfUser.isPresent() && !existingDeptOfUser.get().getId().equals(dept.getId())) {
+            Department otherDept = existingDeptOfUser.get();
+            otherDept.setHeadUser(null);
+            departmentRepository.save(otherDept);
+        }
+
+        // One-head-per-department constraint: If this department had a different head, safely clear their profile
+        if (previousHead != null && !previousHead.getId().equals(newHead.getId())) {
+            profileRepository.findByUserId(previousHead.getId()).ifPresent(p -> {
+                if (deptName.equalsIgnoreCase(p.getDepartment()) || deptCode.equalsIgnoreCase(p.getDepartment())) {
+                    p.setDepartment(null);
+                    profileRepository.save(p);
+                }
+            });
+        }
+
+        // Assign new head
+        dept.setHeadUser(newHead);
+        Department savedDept = departmentRepository.save(dept);
+
+        // Synchronize employee_profiles.department for the new head
+        syncProfileDepartment(newHead, savedDept.getName());
+
+        return toDeptDto(savedDept);
+    }
+
+    @Transactional
+    public DepartmentDto updateDepartment(Long id, String name, String code, String description, Long headUserId) {
+        if (id == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Department ID is required.");
+        }
+        Department dept = departmentRepository.findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Department not found with ID: " + id));
+
+        if (name != null && !name.trim().isBlank()) {
+            String trimmedName = name.trim();
+            departmentRepository.findByName(trimmedName).ifPresent(existing -> {
+                if (!existing.getId().equals(dept.getId())) {
+                    throw new ApiException(HttpStatus.CONFLICT, "Department name already exists.");
+                }
+            });
+            dept.setName(trimmedName);
+        }
+
+        if (code != null && !code.trim().isBlank()) {
+            String trimmedCode = code.trim().toUpperCase();
+            departmentRepository.findByCode(trimmedCode).ifPresent(existing -> {
+                if (!existing.getId().equals(dept.getId())) {
+                    throw new ApiException(HttpStatus.CONFLICT, "Department code already exists.");
+                }
+            });
+            dept.setCode(trimmedCode);
+        }
+
+        if (description != null) {
+            dept.setDescription(description.trim());
+        }
+
+        departmentRepository.save(dept);
+
+        return assignDepartmentHead(dept.getId(), headUserId);
+    }
+
+    private void syncProfileDepartment(User user, String departmentName) {
+        EmployeeProfile profile = profileRepository.findByUserId(user.getId())
+                .orElseGet(() -> new EmployeeProfile(user));
+        profile.setDepartment(departmentName);
+        profileRepository.save(profile);
     }
 
     @Transactional(readOnly = true)

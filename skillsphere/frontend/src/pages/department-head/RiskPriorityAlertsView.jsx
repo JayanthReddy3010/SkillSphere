@@ -3,7 +3,7 @@ import Icon from "../../components/Icons.jsx";
 import Alert from "../../components/Alert.jsx";
 import { getDepartmentRiskAlerts } from "../../services/departmentHeadService.js";
 
-export default function RiskPriorityAlertsView() {
+export default function RiskPriorityAlertsView({ departmentId }) {
   const [alerts, setAlerts] = useState([]);
   const [severityFilter, setSeverityFilter] = useState("ALL");
   const [loading, setLoading] = useState(true);
@@ -13,7 +13,7 @@ export default function RiskPriorityAlertsView() {
     try {
       setLoading(true);
       setError("");
-      const res = await getDepartmentRiskAlerts();
+      const res = await getDepartmentRiskAlerts(departmentId ? { departmentId } : {});
       setAlerts(res || []);
     } catch (err) {
       setError(err?.response?.data?.message || err?.message || "Failed to load Risk & Priority Alerts.");
@@ -24,7 +24,7 @@ export default function RiskPriorityAlertsView() {
 
   useEffect(() => {
     loadAlerts();
-  }, []);
+  }, [departmentId]);
 
   const filteredAlerts = alerts.filter((a) => {
     if (severityFilter === "ALL") return true;

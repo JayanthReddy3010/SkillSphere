@@ -45,6 +45,12 @@ export const getAdminDepartments = () =>
 export const createAdminDepartment = (payload) =>
   api.post("/api/organization/departments", payload).then((r) => r.data);
 
+export const assignAdminDepartmentHead = (departmentId, headUserId) =>
+  api.put(`/api/organization/departments/${departmentId}/head`, { headUserId }).then((r) => r.data);
+
+export const updateAdminDepartment = (departmentId, payload) =>
+  api.put(`/api/organization/departments/${departmentId}`, payload).then((r) => r.data);
+
 export const getAdminAllTeams = () =>
   api.get("/api/organization/teams").then((r) => r.data);
 

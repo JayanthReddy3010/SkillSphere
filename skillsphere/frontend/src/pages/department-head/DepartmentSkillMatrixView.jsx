@@ -3,7 +3,7 @@ import Icon from "../../components/Icons.jsx";
 import Alert from "../../components/Alert.jsx";
 import { getDepartmentSkillMatrix, getDepartmentTeams } from "../../services/departmentHeadService.js";
 
-export default function DepartmentSkillMatrixView() {
+export default function DepartmentSkillMatrixView({ departmentId }) {
   const [matrix, setMatrix] = useState(null);
   const [teams, setTeams] = useState([]);
   const [selectedTeamId, setSelectedTeamId] = useState("");
@@ -13,7 +13,7 @@ export default function DepartmentSkillMatrixView() {
 
   const loadTeams = async () => {
     try {
-      const res = await getDepartmentTeams();
+      const res = await getDepartmentTeams(departmentId ? { departmentId } : {});
       setTeams(res || []);
     } catch {
       // ignore
@@ -25,6 +25,7 @@ export default function DepartmentSkillMatrixView() {
       setLoading(true);
       setError("");
       const params = {};
+      if (departmentId) params.departmentId = departmentId;
       if (selectedTeamId) params.teamId = selectedTeamId;
       if (search) params.search = search;
       const res = await getDepartmentSkillMatrix(params);
@@ -38,11 +39,11 @@ export default function DepartmentSkillMatrixView() {
 
   useEffect(() => {
     loadTeams();
-  }, []);
+  }, [departmentId]);
 
   useEffect(() => {
     loadMatrix();
-  }, [selectedTeamId]);
+  }, [selectedTeamId, departmentId]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();

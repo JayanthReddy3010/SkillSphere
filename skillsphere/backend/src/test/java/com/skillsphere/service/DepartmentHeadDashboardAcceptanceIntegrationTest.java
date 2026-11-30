@@ -99,6 +99,9 @@ public class DepartmentHeadDashboardAcceptanceIntegrationTest {
     @Autowired
     private DepartmentHeadService departmentHeadService;
 
+    @Autowired
+    private OrganizationService organizationService;
+
     private User deptHeadA;
     private User deptHeadB;
     private User unassignedHead;
@@ -733,5 +736,54 @@ public class DepartmentHeadDashboardAcceptanceIntegrationTest {
             assertNotNull(report);
             assertEquals(1L, report.summaryStats().get("Total Workforce"));
         });
+    }
+
+    // =========================================================================
+    // Test 21: End-to-End Admin Department Head Assignment Workflow
+    // =========================================================================
+    @Test
+    @DisplayName("Test 21: End-to-End Admin assigns Department Head to department, unassigned account gains access, and unassigning revokes access")
+    void test21_AdminAssignsDepartmentHead_EndToEndWorkflow() {
+        // Step 1: Unassigned Department Head fails closed (403 FORBIDDEN)
+        ApiException ex1 = assertThrows(ApiException.class, () ->
+                departmentHeadService.getDashboardOverview(unassignedHead.getEmail(), null));
+        assertEquals(HttpStatus.FORBIDDEN, ex1.getStatus());
+        assertTrue(ex1.getMessage().contains("No authorized department assigned"));
+
+        // Step 2: Create a new unassigned department (simulating seeded production state)
+        String uid = UUID.randomUUID().toString().substring(0, 8);
+        Department deptC = new Department();
+        deptC.setName("Operations Dept " + uid);
+        deptC.setCode("OPS_" + uid);
+        deptC.setDescription("Operations department description");
+        deptC = departmentRepository.save(deptC);
+        assertNull(deptC.getHeadUser());
+
+        // Step 3: Admin assigns unassignedHead to deptC via organizationService
+        com.skillsphere.dto.DepartmentDto updatedDept = organizationService.assignDepartmentHead(deptC.getId(), unassignedHead.getId());
+        assertNotNull(updatedDept.headUserId());
+        assertEquals(unassignedHead.getId(), updatedDept.headUserId());
+
+        // Step 4: Department Head now accesses dashboard successfully (200 OK)
+        DepartmentHeadOverviewDto overview = departmentHeadService.getDashboardOverview(unassignedHead.getEmail(), null);
+        assertNotNull(overview);
+        assertEquals(deptC.getName(), overview.departmentName());
+        assertEquals(deptC.getCode(), overview.departmentCode());
+        assertEquals(unassignedHead.getFullName(), overview.headName());
+
+        // Also test subview access
+        DepartmentProfileDto profile = departmentHeadService.getDepartmentOverview(unassignedHead.getEmail(), null);
+        assertNotNull(profile);
+        assertEquals(deptC.getName(), profile.name());
+
+        // Step 5: Admin unassigns Department Head (headUserId = null)
+        com.skillsphere.dto.DepartmentDto unassignedDept = organizationService.assignDepartmentHead(deptC.getId(), null);
+        assertNull(unassignedDept.headUserId());
+
+        // Step 6: Department Head access is immediately revoked (fails closed with 403 FORBIDDEN)
+        ApiException ex2 = assertThrows(ApiException.class, () ->
+                departmentHeadService.getDashboardOverview(unassignedHead.getEmail(), null));
+        assertEquals(HttpStatus.FORBIDDEN, ex2.getStatus());
+        assertTrue(ex2.getMessage().contains("No authorized department assigned"));
     }
 }

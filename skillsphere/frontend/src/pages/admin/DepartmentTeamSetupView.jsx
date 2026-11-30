@@ -4,6 +4,7 @@ import Alert from "../../components/Alert.jsx";
 import {
   getAdminDepartments,
   createAdminDepartment,
+  assignAdminDepartmentHead,
   getAdminAllTeams,
   createAdminTeam,
   getAdminTeamMembers,
@@ -26,6 +27,12 @@ export default function DepartmentTeamSetupView() {
   const [deptCode, setDeptCode] = useState("");
   const [deptDesc, setDeptDesc] = useState("");
   const [deptHeadId, setDeptHeadId] = useState("");
+
+  // Assign Dept Head Modal
+  const [showAssignModal, setShowAssignModal] = useState(false);
+  const [assigningDept, setAssigningDept] = useState(null);
+  const [selectedHeadId, setSelectedHeadId] = useState("");
+  const [assignSubmitting, setAssignSubmitting] = useState(false);
 
   // Create Team Modal
   const [showTeamModal, setShowTeamModal] = useState(false);
@@ -88,6 +95,34 @@ export default function DepartmentTeamSetupView() {
       setTimeout(() => setSuccess(""), 4000);
     } catch (err) {
       setError(err?.response?.data?.message || err?.message || "Failed to create department.");
+    }
+  };
+
+  const handleOpenAssignModal = (dept) => {
+    setAssigningDept(dept);
+    setSelectedHeadId(dept.headUserId ? String(dept.headUserId) : "");
+    setShowAssignModal(true);
+  };
+
+  const handleAssignHead = async (e) => {
+    e.preventDefault();
+    if (!assigningDept) return;
+    try {
+      setAssignSubmitting(true);
+      setError("");
+      const headId = selectedHeadId ? Number(selectedHeadId) : null;
+      await assignAdminDepartmentHead(assigningDept.id, headId);
+
+      setSuccess(`Department Head updated for ${assigningDept.name}.`);
+      setShowAssignModal(false);
+      setAssigningDept(null);
+      setSelectedHeadId("");
+      loadData();
+      setTimeout(() => setSuccess(""), 4000);
+    } catch (err) {
+      setError(err?.response?.data?.message || err?.message || "Failed to update Department Head.");
+    } finally {
+      setAssignSubmitting(false);
     }
   };
 
@@ -158,6 +193,8 @@ export default function DepartmentTeamSetupView() {
     }
   };
 
+  const eligibleDeptHeads = users.filter((u) => u.role === "DEPARTMENT_HEAD");
+
   return (
     <div>
       <div className="adm-panel">
@@ -206,6 +243,7 @@ export default function DepartmentTeamSetupView() {
                 <th>Department Head</th>
                 <th>Teams Count</th>
                 <th>Description</th>
+                <th>Action</th>
               </tr>
             </thead>
             <tbody>
@@ -227,11 +265,23 @@ export default function DepartmentTeamSetupView() {
                     </td>
                     <td>{d.teamCount ?? 0} Teams</td>
                     <td style={{ fontSize: "12.5px", color: "var(--adm-soft)" }}>{d.description || "—"}</td>
+                    <td>
+                      <button
+                        type="button"
+                        className="adm-btn adm-btn-secondary"
+                        style={{ fontSize: "12px", padding: "4px 10px", display: "inline-flex", alignItems: "center", gap: "6px" }}
+                        onClick={() => handleOpenAssignModal(d)}
+                        title={`Assign Department Head for ${d.name}`}
+                      >
+                        <Icon name="award" size={14} />
+                        {d.headUserId ? "Change Head" : "Assign Head"}
+                      </button>
+                    </td>
                   </tr>
                 ))
               ) : (
                 <tr>
-                  <td colSpan={5} style={{ textAlign: "center", color: "var(--adm-faint)", padding: "20px" }}>
+                  <td colSpan={6} style={{ textAlign: "center", color: "var(--adm-faint)", padding: "20px" }}>
                     No departments created.
                   </td>
                 </tr>
@@ -559,6 +609,83 @@ export default function DepartmentTeamSetupView() {
                 </tbody>
               </table>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Assign Department Head Modal */}
+      {showAssignModal && assigningDept && (
+        <div className="adm-modal-overlay" onClick={() => setShowAssignModal(false)}>
+          <div className="adm-modal" onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+              <h3 style={{ margin: 0, fontSize: "18px" }}>
+                Assign Department Head: {assigningDept.name} ({assigningDept.code})
+              </h3>
+              <button style={{ background: "none", border: "none", cursor: "pointer" }} onClick={() => setShowAssignModal(false)}>
+                <Icon name="x" size={20} />
+              </button>
+            </div>
+
+            <p style={{ fontSize: "13px", color: "var(--adm-soft)", marginBottom: "16px" }}>
+              Select an eligible user with the <strong>DEPARTMENT_HEAD</strong> role to assign as the official leadership head of this department.
+            </p>
+
+            <form onSubmit={handleAssignHead} style={{ display: "grid", gap: "14px" }}>
+              <div>
+                <label style={{ display: "block", fontSize: "12.5px", fontWeight: "600", marginBottom: "4px" }}>
+                  Current Department Head
+                </label>
+                <div style={{ fontSize: "13.5px", padding: "8px 12px", background: "#f8fafc", borderRadius: "6px", border: "1px solid var(--adm-border)" }}>
+                  {assigningDept.headUserName ? (
+                    <strong style={{ color: "var(--adm-ink)" }}>{assigningDept.headUserName}</strong>
+                  ) : (
+                    <span style={{ color: "var(--adm-faint)" }}>Currently Unassigned</span>
+                  )}
+                </div>
+              </div>
+
+              <div>
+                <label style={{ display: "block", fontSize: "12.5px", fontWeight: "600", marginBottom: "4px" }}>
+                  Select Department Head
+                </label>
+                <select
+                  className="adm-input"
+                  style={{ width: "100%", padding: "8px 12px", borderRadius: "6px" }}
+                  value={selectedHeadId}
+                  onChange={(e) => setSelectedHeadId(e.target.value)}
+                >
+                  <option value="">— Unassign Department Head —</option>
+                  {eligibleDeptHeads.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.fullName} ({u.email}){u.employeeId ? ` — ID: ${u.employeeId}` : ""}
+                    </option>
+                  ))}
+                </select>
+                {eligibleDeptHeads.length === 0 && (
+                  <p style={{ fontSize: "12px", color: "#e11d48", marginTop: "4px" }}>
+                    No users currently have the DEPARTMENT_HEAD role. Promote an eligible user to Department Head in User Management first.
+                  </p>
+                )}
+              </div>
+
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", marginTop: "12px" }}>
+                <button
+                  type="button"
+                  className="adm-btn adm-btn-secondary"
+                  onClick={() => setShowAssignModal(false)}
+                  disabled={assignSubmitting}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="adm-btn adm-btn-primary"
+                  disabled={assignSubmitting}
+                >
+                  {assignSubmitting ? "Saving..." : "Save Assignment"}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

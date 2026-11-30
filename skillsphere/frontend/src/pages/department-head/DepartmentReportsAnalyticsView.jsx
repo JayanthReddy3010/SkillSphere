@@ -22,7 +22,7 @@ const REPORT_OPTIONS = [
   { value: "LEARNING_VELOCITY", label: "Learning Velocity & Course Trajectory" },
 ];
 
-export default function DepartmentReportsAnalyticsView() {
+export default function DepartmentReportsAnalyticsView({ departmentId }) {
   const [reportType, setReportType] = useState("EXECUTIVE_SUMMARY");
   const [reportData, setReportData] = useState(null);
   const [sharedReports, setSharedReports] = useState([]);
@@ -36,7 +36,9 @@ export default function DepartmentReportsAnalyticsView() {
     try {
       setLoading(true);
       setError("");
-      const res = await getDepartmentReport({ reportType: type });
+      const params = { reportType: type };
+      if (departmentId) params.departmentId = departmentId;
+      const res = await getDepartmentReport(params);
       setReportData(res);
     } catch (err) {
       setError(err?.response?.data?.message || err?.message || "Failed to generate report.");
@@ -47,7 +49,7 @@ export default function DepartmentReportsAnalyticsView() {
 
   const loadSharedReports = async () => {
     try {
-      const res = await getSharedLeadershipReports();
+      const res = await getSharedLeadershipReports(departmentId ? { departmentId } : {});
       setSharedReports(res || []);
     } catch {
       // ignore
@@ -57,12 +59,12 @@ export default function DepartmentReportsAnalyticsView() {
   useEffect(() => {
     loadReport("EXECUTIVE_SUMMARY");
     loadSharedReports();
-  }, []);
+  }, [departmentId]);
 
   const handleExportCsv = async () => {
     try {
       setDownloading(true);
-      const res = await exportDepartmentReportCsv({ reportType });
+      const res = await exportDepartmentReportCsv({ reportType, ...(departmentId ? { departmentId } : {}) });
       const blob = new Blob([res.data], { type: "text/csv;charset=utf-8;" });
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement("a");

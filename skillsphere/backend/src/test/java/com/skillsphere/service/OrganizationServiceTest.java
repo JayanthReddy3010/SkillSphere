@@ -492,4 +492,157 @@ class OrganizationServiceTest {
                 organizationService.getTeamMembers(20L, "employee@skillsphere.com"));
         assertEquals(HttpStatus.FORBIDDEN, ex.getStatus());
     }
+
+    // --- Assign Department Head tests ---
+
+    @Test
+    @DisplayName("Assign department head succeeds for eligible DEPARTMENT_HEAD user")
+    void testAssignDepartmentHead_Success() {
+        Department qaDept = new Department("Quality Assurance", "QA", "QA dept", null);
+        setPrivateId(qaDept, 15L);
+
+        when(departmentRepository.findById(15L)).thenReturn(Optional.of(qaDept));
+        when(userRepository.findById(2L)).thenReturn(Optional.of(deptHeadUser));
+        when(departmentRepository.findByHeadUserId(2L)).thenReturn(Optional.empty());
+        when(departmentRepository.save(any(Department.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(profileRepository.findByUserId(2L)).thenReturn(Optional.empty());
+
+        DepartmentDto result = organizationService.assignDepartmentHead(15L, 2L);
+        assertNotNull(result);
+        assertEquals(2L, result.headUserId());
+        assertEquals("Dept Head User", result.headUserName());
+        verify(departmentRepository).save(qaDept);
+        verify(profileRepository).save(any(EmployeeProfile.class));
+    }
+
+    @Test
+    @DisplayName("Assign department head with null deptId throws 400 BAD_REQUEST")
+    void testAssignDepartmentHead_NullDeptId_ThrowsBadRequest() {
+        ApiException ex = assertThrows(ApiException.class, () ->
+                organizationService.assignDepartmentHead(null, 2L));
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
+    }
+
+    @Test
+    @DisplayName("Assign department head for nonexistent department throws 404 NOT_FOUND")
+    void testAssignDepartmentHead_DepartmentNotFound_ThrowsNotFound() {
+        when(departmentRepository.findById(999L)).thenReturn(Optional.empty());
+
+        ApiException ex = assertThrows(ApiException.class, () ->
+                organizationService.assignDepartmentHead(999L, 2L));
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatus());
+    }
+
+    @Test
+    @DisplayName("Assign department head for nonexistent user throws 404 NOT_FOUND")
+    void testAssignDepartmentHead_UserNotFound_ThrowsNotFound() {
+        when(departmentRepository.findById(10L)).thenReturn(Optional.of(engineeringDept));
+        when(userRepository.findById(999L)).thenReturn(Optional.empty());
+
+        ApiException ex = assertThrows(ApiException.class, () ->
+                organizationService.assignDepartmentHead(10L, 999L));
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatus());
+    }
+
+    @Test
+    @DisplayName("Assign user with EMPLOYEE role as Department Head throws 400 BAD_REQUEST")
+    void testAssignDepartmentHead_InvalidRole_ThrowsBadRequest() {
+        when(departmentRepository.findById(10L)).thenReturn(Optional.of(engineeringDept));
+        when(userRepository.findById(4L)).thenReturn(Optional.of(employeeUser));
+
+        ApiException ex = assertThrows(ApiException.class, () ->
+                organizationService.assignDepartmentHead(10L, 4L));
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
+        assertTrue(ex.getMessage().contains("does not have the Department Head role"));
+    }
+
+    @Test
+    @DisplayName("Assign inactive user as Department Head throws 400 BAD_REQUEST")
+    void testAssignDepartmentHead_InactiveUser_ThrowsBadRequest() {
+        User inactiveHead = new User();
+        setPrivateId(inactiveHead, 5L);
+        inactiveHead.setRole(Role.DEPARTMENT_HEAD);
+        inactiveHead.setAccountStatus(AccountStatus.SUSPENDED);
+        inactiveHead.setFullName("Suspended Head");
+
+        when(departmentRepository.findById(10L)).thenReturn(Optional.of(engineeringDept));
+        when(userRepository.findById(5L)).thenReturn(Optional.of(inactiveHead));
+
+        ApiException ex = assertThrows(ApiException.class, () ->
+                organizationService.assignDepartmentHead(10L, 5L));
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
+        assertTrue(ex.getMessage().contains("inactive or suspended"));
+    }
+
+    @Test
+    @DisplayName("Assign department head handles existing assignment safely: replaces previous head and unassigns user from prior department")
+    void testAssignDepartmentHead_HandlingExistingAssignment() {
+        Department dept1 = new Department("Engineering", "ENG", "Engineering", deptHeadUser);
+        setPrivateId(dept1, 10L);
+
+        User newHead = new User();
+        setPrivateId(newHead, 6L);
+        newHead.setFullName("New Head");
+        newHead.setRole(Role.DEPARTMENT_HEAD);
+
+        Department dept2 = new Department("QA", "QA", "QA", newHead);
+        setPrivateId(dept2, 20L);
+
+        when(departmentRepository.findById(10L)).thenReturn(Optional.of(dept1));
+        when(userRepository.findById(6L)).thenReturn(Optional.of(newHead));
+        when(departmentRepository.findByHeadUserId(6L)).thenReturn(Optional.of(dept2));
+        when(departmentRepository.save(any(Department.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        EmployeeProfile prevHeadProfile = new EmployeeProfile(deptHeadUser);
+        prevHeadProfile.setDepartment("Engineering");
+        when(profileRepository.findByUserId(2L)).thenReturn(Optional.of(prevHeadProfile));
+        when(profileRepository.findByUserId(6L)).thenReturn(Optional.empty());
+
+        DepartmentDto result = organizationService.assignDepartmentHead(10L, 6L);
+        assertNotNull(result);
+        assertEquals(6L, result.headUserId());
+
+        assertNull(dept2.getHeadUser());
+        assertNull(prevHeadProfile.getDepartment());
+    }
+
+    @Test
+    @DisplayName("Unassign department head when headUserId is null clears head and profile")
+    void testAssignDepartmentHead_Unassign_Success() {
+        Department dept = new Department("Engineering", "ENG", "Desc", deptHeadUser);
+        setPrivateId(dept, 10L);
+
+        when(departmentRepository.findById(10L)).thenReturn(Optional.of(dept));
+        when(departmentRepository.save(any(Department.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        EmployeeProfile profile = new EmployeeProfile(deptHeadUser);
+        profile.setDepartment("Engineering");
+        when(profileRepository.findByUserId(2L)).thenReturn(Optional.of(profile));
+
+        DepartmentDto result = organizationService.assignDepartmentHead(10L, null);
+        assertNotNull(result);
+        assertNull(result.headUserId());
+        assertNull(dept.getHeadUser());
+        assertNull(profile.getDepartment());
+    }
+
+    @Test
+    @DisplayName("Update department updates metadata and assigns head")
+    void testUpdateDepartment_Success() {
+        Department dept = new Department("Engineering", "ENG", "Old desc", null);
+        setPrivateId(dept, 10L);
+
+        when(departmentRepository.findById(10L)).thenReturn(Optional.of(dept));
+        when(userRepository.findById(2L)).thenReturn(Optional.of(deptHeadUser));
+        when(departmentRepository.findByHeadUserId(2L)).thenReturn(Optional.empty());
+        when(departmentRepository.save(any(Department.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(profileRepository.findByUserId(2L)).thenReturn(Optional.empty());
+
+        DepartmentDto result = organizationService.updateDepartment(10L, "Engineering Updated", "ENG2", "New desc", 2L);
+        assertNotNull(result);
+        assertEquals("Engineering Updated", dept.getName());
+        assertEquals("ENG2", dept.getCode());
+        assertEquals("New desc", dept.getDescription());
+        assertEquals(2L, result.headUserId());
+    }
 }

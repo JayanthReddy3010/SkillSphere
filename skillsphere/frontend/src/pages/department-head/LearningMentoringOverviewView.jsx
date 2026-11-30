@@ -3,7 +3,7 @@ import Icon from "../../components/Icons.jsx";
 import Alert from "../../components/Alert.jsx";
 import { getDepartmentLearningMentoring } from "../../services/departmentHeadService.js";
 
-export default function LearningMentoringOverviewView() {
+export default function LearningMentoringOverviewView({ departmentId }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -12,7 +12,7 @@ export default function LearningMentoringOverviewView() {
     try {
       setLoading(true);
       setError("");
-      const res = await getDepartmentLearningMentoring();
+      const res = await getDepartmentLearningMentoring(departmentId ? { departmentId } : {});
       setData(res);
     } catch (err) {
       setError(err?.response?.data?.message || err?.message || "Failed to load Learning & Mentoring overview.");
@@ -23,7 +23,7 @@ export default function LearningMentoringOverviewView() {
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [departmentId]);
 
   if (loading) {
     return (

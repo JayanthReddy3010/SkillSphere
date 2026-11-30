@@ -3,7 +3,7 @@ import Icon from "../../components/Icons.jsx";
 import Alert from "../../components/Alert.jsx";
 import { getDepartmentHeatmap } from "../../services/departmentHeadService.js";
 
-export default function DepartmentGapHeatmapView() {
+export default function DepartmentGapHeatmapView({ departmentId }) {
   const [heatmap, setHeatmap] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -13,7 +13,7 @@ export default function DepartmentGapHeatmapView() {
     try {
       setLoading(true);
       setError("");
-      const res = await getDepartmentHeatmap();
+      const res = await getDepartmentHeatmap(departmentId ? { departmentId } : {});
       setHeatmap(res);
     } catch (err) {
       setError(err?.response?.data?.message || err?.message || "Failed to load Department Gap Heatmap.");
@@ -24,7 +24,7 @@ export default function DepartmentGapHeatmapView() {
 
   useEffect(() => {
     loadHeatmap();
-  }, []);
+  }, [departmentId]);
 
   if (loading) {
     return (

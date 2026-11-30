@@ -3,7 +3,7 @@ import Icon from "../../components/Icons.jsx";
 import Alert from "../../components/Alert.jsx";
 import { getDepartmentOverview } from "../../services/departmentHeadService.js";
 
-export default function DepartmentOverviewView({ onNavigateTab }) {
+export default function DepartmentOverviewView({ onNavigateTab, departmentId }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -12,7 +12,7 @@ export default function DepartmentOverviewView({ onNavigateTab }) {
     try {
       setLoading(true);
       setError("");
-      const res = await getDepartmentOverview();
+      const res = await getDepartmentOverview(departmentId ? { departmentId } : {});
       setData(res);
     } catch (err) {
       setError(err?.response?.data?.message || err?.message || "Failed to load Department details.");
@@ -23,7 +23,7 @@ export default function DepartmentOverviewView({ onNavigateTab }) {
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [departmentId]);
 
   if (loading) {
     return (

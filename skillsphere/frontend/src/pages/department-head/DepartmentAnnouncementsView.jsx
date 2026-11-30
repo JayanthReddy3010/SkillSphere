@@ -7,7 +7,7 @@ import {
   markDepartmentAnnouncementRead,
 } from "../../services/departmentHeadService.js";
 
-export default function DepartmentAnnouncementsView() {
+export default function DepartmentAnnouncementsView({ departmentId }) {
   const [announcements, setAnnouncements] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -24,7 +24,7 @@ export default function DepartmentAnnouncementsView() {
     try {
       setLoading(true);
       setError("");
-      const res = await getDepartmentAnnouncements();
+      const res = await getDepartmentAnnouncements(departmentId ? { departmentId } : {});
       setAnnouncements(res || []);
     } catch (err) {
       setError(err?.response?.data?.message || err?.message || "Failed to load announcements.");
@@ -35,7 +35,7 @@ export default function DepartmentAnnouncementsView() {
 
   useEffect(() => {
     loadAnnouncements();
-  }, []);
+  }, [departmentId]);
 
   const handleMarkRead = async (id) => {
     try {
@@ -58,11 +58,14 @@ export default function DepartmentAnnouncementsView() {
     try {
       setSubmitting(true);
       setError("");
-      await createDepartmentAnnouncement({
-        title: title.trim(),
-        content: content.trim(),
-        priority,
-      });
+      await createDepartmentAnnouncement(
+        {
+          title: title.trim(),
+          content: content.trim(),
+          priority,
+        },
+        departmentId ? { departmentId } : {}
+      );
 
       setSuccess("Department directive broadcasted successfully to all teams.");
       setShowModal(false);
